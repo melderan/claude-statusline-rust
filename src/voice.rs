@@ -79,3 +79,94 @@ pub(crate) fn voice_segment(card_json: &str) -> Option<String> {
     }
     Some(s)
 }
+
+// ─────────────────────────────────────────────────────────────────────
+// Meeting hold: while another app has the Mac's microphone, claude-code-tts
+// holds every voice (9.82.0 and later). Contract: the `meeting` key of
+// ~/.claude-tts/playback.json, `{"apps": ["us.zoom.xos"], "since": <epoch
+// seconds>}`, absent or null when there is no call; on when `apps` is a
+// non-empty list. It sits beside `paused` and says nothing about it.
+// docs/http-bridge.md in github.com/melderan/claude-code-tts has the same
+// field on GET /pause.
+// ─────────────────────────────────────────────────────────────────────
+
+#[derive(Deserialize, Default)]
+struct Playback {
+    meeting: Option<Meeting>,
+}
+
+#[derive(Deserialize)]
+struct Meeting {
+    #[serde(default)]
+    apps: Vec<serde_json::Value>,
+    since: Option<serde_json::Value>,
+}
+
+pub(crate) fn playback_path(home: &str) -> String {
+    format!("{}/.claude-tts/playback.json", home)
+}
+
+/// `meeting hold since 15:00Z`, amber, while a call holds the voices; the
+/// time is when the call took the microphone. `meeting hold` alone when
+/// `since` is missing or not a number. None with no call, or for a file
+/// that does not parse: never a guess.
+pub(crate) fn meeting_segment(playback_json: &str, cfg: &Config) -> Option<String> {
+    let pb: Playback = serde_json::from_str(playback_json).ok()?;
+    let m = pb.meeting?;
+    if m.apps.is_empty() {
+        return None;
+    }
+    let mut s = format!("{}meeting hold{}", c(cfg, AMBER), reset(cfg));
+    if let Some(since) = m.since.as_ref().and_then(|v| v.as_f64())
+        && since.is_finite()
+        && since > 0.0
+    {
+        let _ = write!(s, " since {}", fmt_hm_utc(since as i64));
+    }
+    Some(s)
+}
+
+#[cfg(test)]
+mod meeting_tests {
+    use super::*;
+
+    fn plain() -> Config {
+        Config {
+            color: false,
+            ..Config::default()
+        }
+    }
+
+    #[test]
+    fn a_call_shows_the_hold_and_when_it_began() {
+        let pb = r#"{"paused":false,"meeting":{"apps":["us.zoom.xos"],"since":1793080800.12}}"#;
+        // 1793080800 is 2026-10-27T06:00:00Z (`date -u -d @1793080800`).
+        assert_eq!(
+            meeting_segment(pb, &plain()).as_deref(),
+            Some("meeting hold since 06:00Z")
+        );
+        let coloured = meeting_segment(pb, &Config::default()).unwrap();
+        assert!(coloured.starts_with(AMBER), "{coloured:?}");
+    }
+
+    #[test]
+    fn no_call_shows_nothing() {
+        for pb in [
+            r#"{"paused":true}"#,
+            r#"{"meeting":null}"#,
+            r#"{"meeting":{"apps":[],"since":1793080800}}"#,
+            "not json",
+        ] {
+            assert_eq!(meeting_segment(pb, &plain()), None, "{pb}");
+        }
+    }
+
+    #[test]
+    fn a_since_that_is_not_a_number_drops_the_time() {
+        let pb = r#"{"meeting":{"apps":["Granola[412]"],"since":"2026-10-27T15:00:00Z"}}"#;
+        assert_eq!(
+            meeting_segment(pb, &plain()).as_deref(),
+            Some("meeting hold")
+        );
+    }
+}

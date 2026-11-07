@@ -165,6 +165,9 @@ pub(crate) struct Env {
     pub(crate) git: Option<GitInfo>,
     /// The voice segment, already read from the voice card.
     pub(crate) voice: Option<String>,
+    /// The meeting hold segment, already read from claude-code-tts's
+    /// playback file.
+    pub(crate) meeting: Option<String>,
     /// The activity line, already read from the transcript tail.
     pub(crate) activity: Option<String>,
     /// Which sandbox this session runs in, from `SANDBOX_NAME`; the first
@@ -609,6 +612,11 @@ fn misc_text(data: &Input, cfg: &Config, env: &Env) -> String {
     }
     if cfg.voice
         && let Some(seg) = &env.voice
+    {
+        misc.push(seg.clone());
+    }
+    if cfg.voice
+        && let Some(seg) = &env.meeting
     {
         misc.push(seg.clone());
     }

@@ -203,6 +203,7 @@ mod identity_tests {
             residue: Vec::new(),
             git: None,
             voice: None,
+            meeting: None,
             activity: None,
             identity: None,
             db_locked: false,

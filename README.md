@@ -169,7 +169,7 @@ From `rate_limits.five_hour` and `rate_limits.seven_day`: percentage used and th
 effort:high | "refactor auth" | voice: narrator (en_US-demo-medium) 2.0x
 ```
 
-Joined with ` | `, in this order, each only when present: `effort:<level>` (`effort.level`), `fast` (`fast_mode`), `think:off` (`thinking.enabled` is false), the session name in quotes (`session_name`, cut at 32 characters), `wt:<name>` (`worktree.name`), the voice segment (see Compatibility), `[NORMAL]` (`vim.mode`) and `{name}` (`agent.name`).
+Joined with ` | `, in this order, each only when present: `effort:<level>` (`effort.level`), `fast` (`fast_mode`), `think:off` (`thinking.enabled` is false), the session name in quotes (`session_name`, cut at 32 characters), `wt:<name>` (`worktree.name`), the voice segment and the meeting hold (see Compatibility), `[NORMAL]` (`vim.mode`) and `{name}` (`agent.name`).
 
 When this render's metrics row was skipped because the database was busy or locked, `db:locked` (amber) comes first on this line, ahead of the tags; see Metrics database.
 
@@ -255,6 +255,8 @@ It exits 1 when the file is missing or unreadable and 2 when no path is given or
 ## Compatibility
 
 The voice segment reads an optional per-session JSON card written by the separate project [claude-code-tts](https://github.com/melderan/claude-code-tts), at `~/.claude-tts/voice.d/<session>.json`. The session is `$CLAUDE_TTS_SESSION` if set, otherwise the project path with every character other than an ASCII letter or digit turned into `-`. Only card schema 1 with a persona is used. It renders as `voice: <persona> (<voice>) <speed>x`, with ` muted` appended when muted. No card means no segment, and nothing else in this program depends on that project.
+
+While a call holds every voice (claude-code-tts 9.82.0 and later, with its `meeting_hold` setting on), the misc line shows `meeting hold since 06:00Z` in amber after the voice segment, so it is plain why every session went quiet at once. It reads the `meeting` key of `~/.claude-tts/playback.json`: on when `apps` is a non-empty list, with `since` (epoch seconds) shown as a UTC clock time. No file, no key or an empty list means no segment. `voice: false` hides it with the voice segment.
 
 ## Development
 

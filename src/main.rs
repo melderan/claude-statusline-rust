@@ -176,6 +176,13 @@ fn main() {
     } else {
         None
     };
+    let meeting = if cfg.voice {
+        std::fs::read_to_string(playback_path(&home))
+            .ok()
+            .and_then(|pb| meeting_segment(&pb, &cfg))
+    } else {
+        None
+    };
 
     // Activity: tools, agents and todo progress of this session, from the
     // tail of the transcript. Any trouble reading it means no row.
@@ -203,6 +210,7 @@ fn main() {
         residue,
         git,
         voice,
+        meeting,
         activity,
         identity,
         db_locked,

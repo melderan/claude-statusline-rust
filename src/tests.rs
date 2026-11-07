@@ -1895,6 +1895,29 @@ fn a_behind_count_turns_red_at_the_threshold() {
     assert!(text.contains(&format!("{ROSE}behind main:812")), "{text:?}");
 }
 
+#[test]
+fn misc_row_carries_the_meeting_hold_after_the_voice() {
+    let env = Env {
+        voice: Some("voice: amy 2.0x".into()),
+        meeting: Some("meeting hold since 06:00Z".into()),
+        ..fixture_env()
+    };
+    let lines = fixture_lines(&plain(), &env);
+    assert_eq!(
+        lines.misc.text(),
+        "effort:high | voice: amy 2.0x | meeting hold since 06:00Z | [NORMAL] | {reviewer}"
+    );
+    let off = Config {
+        voice: false,
+        ..plain()
+    };
+    assert_eq!(
+        fixture_lines(&off, &env).misc.text(),
+        "effort:high | [NORMAL] | {reviewer}",
+        "voice: false hides the hold with the voice"
+    );
+}
+
 // ── lines: one-line mode and the row layout ──
 
 #[test]
@@ -1961,6 +1984,7 @@ fn fixture_env() -> Env {
         residue: Vec::new(),
         git: None,
         voice: None,
+        meeting: None,
         activity: None,
         identity: None,
         db_locked: false,
