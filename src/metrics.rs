@@ -502,7 +502,7 @@ pub(crate) fn local_metrics_path(home: &str) -> String {
 }
 
 /// FNV-1a, 64 bits: a short, stable name for a shared path.
-fn fnv1a(s: &str) -> u64 {
+pub(crate) fn fnv1a(s: &str) -> u64 {
     s.bytes().fold(0xcbf2_9ce4_8422_2325, |h, b| {
         (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3)
     })

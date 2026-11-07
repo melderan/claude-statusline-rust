@@ -1841,6 +1841,60 @@ fn ahead_behind_counts_across_a_merge() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+// ── git row: behind the default branch, and its colour ──
+
+fn git_env(behind: u32, behind_default: Option<(&str, u32)>) -> Env {
+    Env {
+        git: Some(GitInfo {
+            branch: "feature".into(),
+            age_secs: None,
+            ahead: 0,
+            behind,
+            dirty: false,
+            behind_default: behind_default.map(|(n, c)| (n.to_string(), c)),
+        }),
+        ..fixture_env()
+    }
+}
+
+#[test]
+fn git_row_shows_how_far_the_default_branch_is_ahead() {
+    let lines = fixture_lines(&plain(), &git_env(0, Some(("main", 812))));
+    assert_eq!(
+        lines.git.text(),
+        "git: feature behind main:812 | PR#7 approved"
+    );
+    let glyphs = Config {
+        glyphs: true,
+        ..plain()
+    };
+    let lines = fixture_lines(&glyphs, &git_env(2, Some(("main", 812))));
+    assert_eq!(
+        lines.git.text(),
+        "git: feature \u{2193}2 main\u{2193}812 | PR#7 approved"
+    );
+    // Zero behind the default branch draws nothing.
+    let lines = fixture_lines(&plain(), &git_env(0, Some(("main", 0))));
+    assert_eq!(lines.git.text(), "git: feature | PR#7 approved");
+}
+
+#[test]
+fn a_behind_count_turns_red_at_the_threshold() {
+    let cfg = Config::default();
+    assert_eq!(cfg.behind_red(), 50);
+    assert_eq!(behind_color(49, &cfg), AMBER);
+    assert_eq!(behind_color(50, &cfg), ROSE);
+    let low = Config {
+        behind_red: Some(5),
+        ..Config::default()
+    };
+    assert_eq!(behind_color(5, &low), ROSE);
+    let lines = fixture_lines(&cfg, &git_env(3, Some(("main", 812))));
+    let text = lines.git.text();
+    assert!(text.contains(&format!("{AMBER}behind:3")), "{text:?}");
+    assert!(text.contains(&format!("{ROSE}behind main:812")), "{text:?}");
+}
+
 // ── lines: one-line mode and the row layout ──
 
 #[test]
@@ -2016,6 +2070,7 @@ fn rich_env() -> Env {
             ahead: 2,
             behind: 0,
             dirty: true,
+            behind_default: None,
         }),
         voice: Some("voice: amy 2.0x".into()),
         ..fixture_env()

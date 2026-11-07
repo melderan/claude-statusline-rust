@@ -449,7 +449,10 @@ fn ctx_row(data: &Input, cfg: &Config, env: &Env, num: &CtxNumbers) -> Row {
     row
 }
 
-/// Head: `git: branch`, dirty star, ahead and behind. Tail: the age and
+/// Head: `git: branch`, dirty star, ahead and behind its upstream, then
+/// behind the remote's default branch (`behind main:812`) when that is not
+/// the upstream; a behind count turns from amber to red at `behind_red`.
+/// Tail: the age and
 /// the PR tag. Or the bare worktree name when the repository could not be
 /// opened. Empty when neither is known.
 fn git_row(data: &Input, cfg: &Config, env: &Env) -> Row {
@@ -482,13 +485,28 @@ fn git_row(data: &Input, cfg: &Config, env: &Env) -> Row {
             );
         }
         if g.behind > 0 {
-            let (sym, color) = if cfg.glyphs {
-                ("\u{2193}", "\x1b[38;2;251;113;133m")
+            let sym = if cfg.glyphs { "\u{2193}" } else { "behind:" };
+            row.push_head(
+                format!(
+                    " {}{}{}{}",
+                    c(cfg, behind_color(g.behind, cfg)),
+                    sym,
+                    g.behind,
+                    rst
+                ),
+                rank::GIT_HEAD,
+            );
+        }
+        if let Some((name, n)) = &g.behind_default
+            && *n > 0
+        {
+            let text = if cfg.glyphs {
+                format!("{}\u{2193}{}", name, n)
             } else {
-                ("behind:", "\x1b[38;2;251;113;133m")
+                format!("behind {}:{}", name, n)
             };
             row.push_head(
-                format!(" {}{}{}{}", c(cfg, color), sym, g.behind, rst),
+                format!(" {}{}{}", c(cfg, behind_color(*n, cfg)), text, rst),
                 rank::GIT_HEAD,
             );
         }
@@ -506,6 +524,15 @@ fn git_row(data: &Input, cfg: &Config, env: &Env) -> Row {
         row.push_head(format!("git: {}", br), rank::GIT_HEAD);
     }
     row
+}
+
+/// Amber under `behind_red` commits, rose (red) at or past it.
+pub(crate) fn behind_color(n: u32, cfg: &Config) -> &'static str {
+    if i64::from(n) >= cfg.behind_red() {
+        ROSE
+    } else {
+        AMBER
+    }
 }
 
 fn five_hour_row(data: &Input, cfg: &Config, now: i64) -> Row {

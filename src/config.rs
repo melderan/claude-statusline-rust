@@ -88,7 +88,20 @@ pub(crate) struct Config {
     /// `identity: false` or `CSR_IDENTITY=0` hides it.
     #[serde(default = "default_true")]
     pub(crate) identity: bool,
+    /// Seconds a git reading is reused for (see `git_info_cached`). Unset:
+    /// GIT_TTL_DEFAULT. 0 or less reads the repository on every render.
+    /// `CSR_GIT_TTL` overrides.
+    #[serde(default)]
+    pub(crate) git_ttl: Option<i64>,
+    /// A behind count at or past this many commits is drawn red, under it
+    /// amber. Unset: BEHIND_RED_DEFAULT. `CSR_BEHIND_RED` overrides.
+    #[serde(default)]
+    pub(crate) behind_red: Option<i64>,
 }
+
+/// Behind counts from here up are red: a branch this far from the remote is
+/// one to rebase or fetch before starting work on it.
+pub(crate) const BEHIND_RED_DEFAULT: i64 = 50;
 
 /// `fuel_labels` from a JSON object of strings; any other shape is no labels,
 /// never a failed config.
@@ -149,6 +162,8 @@ impl Default for Config {
             fuel_file: None,
             fuel_labels: Vec::new(),
             identity: true,
+            git_ttl: None,
+            behind_red: None,
         }
     }
 }
@@ -207,6 +222,16 @@ impl Config {
         if let Ok(v) = std::env::var("CSR_IDENTITY") {
             cfg.identity = truthy(&v);
         }
+        if let Ok(v) = std::env::var("CSR_GIT_TTL")
+            && let Ok(n) = v.trim().parse::<i64>()
+        {
+            cfg.git_ttl = Some(n);
+        }
+        if let Ok(v) = std::env::var("CSR_BEHIND_RED")
+            && let Ok(n) = v.trim().parse::<i64>()
+        {
+            cfg.behind_red = Some(n);
+        }
         cfg.apply_metrics_env(std::env::var("CSR_METRICS_DB").ok());
         cfg.residue = serde_json::Value::from(residue_turns(&cfg.residue) as i64);
         cfg
@@ -218,6 +243,14 @@ impl Config {
 
     pub(crate) fn compact_reserve(&self) -> i64 {
         self.compact_reserve.unwrap_or(COMPACT_RESERVE_DEFAULT)
+    }
+
+    pub(crate) fn git_ttl(&self) -> i64 {
+        self.git_ttl.unwrap_or(GIT_TTL_DEFAULT)
+    }
+
+    pub(crate) fn behind_red(&self) -> i64 {
+        self.behind_red.unwrap_or(BEHIND_RED_DEFAULT)
     }
 
     /// `CSR_METRICS_DB` overrides `metrics_db` from the file; a blank value is

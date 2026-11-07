@@ -1,5 +1,5 @@
 use rusqlite::Connection;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::fmt::Write as _;
 use std::io::Read;
 
@@ -154,12 +154,16 @@ fn main() {
         )
         .unwrap_or_default();
 
-    let git = if !current_dir.is_empty() {
-        git_info(current_dir)
-    } else if !project_dir.is_empty() {
-        git_info(project_dir)
+    let now = now_epoch();
+    let git_dir = if !current_dir.is_empty() {
+        current_dir
     } else {
+        project_dir
+    };
+    let git = if git_dir.is_empty() {
         None
+    } else {
+        git_info_cached(git_dir, &home, cfg.git_ttl(), now)
     };
 
     let voice = if cfg.voice {
@@ -202,7 +206,7 @@ fn main() {
         activity,
         identity,
         db_locked,
-        now: now_epoch(),
+        now,
     };
     let lines = build_lines(&data, &cfg, &env);
     print!("{}", assemble(&lines, &cfg, width));

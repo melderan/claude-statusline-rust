@@ -132,9 +132,13 @@ git: main (3m) * ahead:1 | PR#123 approved
 - `(3m)`: age of the HEAD commit, coloured from light blue (under an hour) to indigo (a week or more).
 - `*`: the index or working tree has changes, untracked files included.
 - `ahead:1` / `behind:2`: commits ahead of or behind the upstream tracking branch. Absent without an upstream.
+- `behind main:812`: commits on the remote's default branch that HEAD does not have. The default branch is what `origin/HEAD` points at, else `origin/main`, else `origin/master`. It is left out when that branch is the upstream (the `behind:` count already says it) and when it is zero. The count comes from the remote-tracking ref, so it is as fresh as the last fetch; the status line never fetches.
+- A behind count is amber, and red from `behind_red` commits (50 by default) up.
 - `PR#123 approved`: `pr.number` and `pr.review_state`. A GitLab merge request, `pr.kind` = `mr`, reads `MR!45`.
 
 If the directory is not a repository but the payload names a linked worktree (`workspace.git_worktree`), the line shows that name alone.
+
+A reading is reused for `git_ttl` seconds (3 by default) from a small file under `~/.cache/claude-statusline-rust/`, one per directory, because Claude Code renders the line many times a second while a reply streams and reading a repository is most of a render's cost (on a checkout on a virtiofs mount, 16 of 17 ms of CPU, measured 2026-11-07). The age is still worked out from the commit time at each render. A commit or a checkout shows within `git_ttl` seconds; `git_ttl: 0` reads the repository every time.
 
 ### Activity line
 
@@ -196,6 +200,8 @@ Settings come from `~/.config/claude-statusline-rust/config.json`, then environm
 | `compact_reserve` | `CSR_COMPACT_RESERVE` | `33000` | Tokens kept free at the compaction point; negative turns the `compact in` marker off. |
 | `fuel_file` | `CSR_FUEL_FILE` | unset | Path of a fuel file; see Fuel file. |
 | `fuel_labels` | `CSR_FUEL_LABELS` | none | Extra string fields for the fuel file: a JSON object in the config file, `key=value,key=value` in the variable. |
+| `git_ttl` | `CSR_GIT_TTL` | `3` | Seconds a git reading is reused for; 0 or less reads the repository on every render. See Git line. |
+| `behind_red` | `CSR_BEHIND_RED` | `50` | A behind count at or past this is red; under it, amber. |
 | `identity` | `CSR_IDENTITY` | `true` | The sandbox identity at the start of the project line, when `SANDBOX_NAME` is set: `owner--claude--app` shows `claude·app` in bold, orange for `claude` and purple for `gpt`. A leading `claude-code-` is dropped from the last field. A name with fewer than three `--` fields is shown whole. It is never dropped in one-line mode. |
 
 ## Metrics database
