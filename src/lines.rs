@@ -47,6 +47,9 @@ pub(crate) mod rank {
     /// narrow line, but it goes before any piece of the ctx, project or git
     /// rows, which say what the session is.
     pub(crate) const DB_LOCKED: u8 = 6;
+    /// Badges are conditions another program raised, like `db:locked`, and
+    /// go with it.
+    pub(crate) const BADGES: u8 = DB_LOCKED;
     /// ctx tail: the cache segment, then last in/out, then the cost.
     pub(crate) const CTX_CACHE: u8 = 7;
     pub(crate) const CTX_LAST: u8 = 8;
@@ -168,6 +171,8 @@ pub(crate) struct Env {
     /// The meeting hold segment, already read from claude-code-tts's
     /// playback file.
     pub(crate) meeting: Option<String>,
+    /// Badges another program asked for, already read from their files.
+    pub(crate) badges: Vec<Badge>,
     /// The activity line, already read from the transcript tail.
     pub(crate) activity: Option<String>,
     /// Which sandbox this session runs in, from `SANDBOX_NAME`; the first
@@ -586,20 +591,26 @@ fn seven_day_row(data: &Input, cfg: &Config, now: i64) -> Row {
     Row::whole(out, rank::SEVEN_DAY)
 }
 
-/// The misc tags, led by `db:locked` when the metrics row was skipped. It is
-/// its own piece, first in the row, so one-line mode can drop the tags and
-/// keep the marker, and what is left still reads as a whole.
+/// The misc tags, led by the badges and then `db:locked` when the metrics
+/// row was skipped. Each is its own piece, ahead of the tags, so one-line
+/// mode can drop the tags and keep the conditions, and what is left still
+/// reads as a whole: a piece after the first carries the separator, and it
+/// never outlasts the piece in front of it.
 fn misc_row(data: &Input, cfg: &Config, env: &Env) -> Row {
     let tags = misc_text(data, cfg, env);
     let mut row = Row::default();
+    if !env.badges.is_empty() {
+        row.push_tail(badges_text(&env.badges, cfg), rank::BADGES);
+    }
     if env.db_locked {
+        let sep = if row.is_empty() { "" } else { " | " };
         row.push_tail(
-            format!("{}db:locked{}", c(cfg, AMBER), reset(cfg)),
+            format!("{sep}{}db:locked{}", c(cfg, AMBER), reset(cfg)),
             rank::DB_LOCKED,
         );
     }
-    let sep = if env.db_locked { " | " } else { "" };
     if !tags.is_empty() {
+        let sep = if row.is_empty() { "" } else { " | " };
         row.push_tail(format!("{sep}{tags}"), rank::MISC);
     }
     row

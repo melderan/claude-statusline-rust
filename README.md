@@ -173,6 +173,14 @@ Joined with ` | `, in this order, each only when present: `effort:<level>` (`eff
 
 When this render's metrics row was skipped because the database was busy or locked, `db:locked` (amber) comes first on this line, ahead of the tags; see Metrics database.
 
+Badges, when any are set, come before all of these: short words another program wants shown, such as `transcripts 83%` or `gpg: cold`. List their files in `badges` (or `CSR_BADGES`, comma-separated); paths resolve like `metrics_db`. Each file holds one badge or a list of them:
+
+```json
+{"text": "transcripts 83%", "level": "warn", "until": 1794030000}
+```
+
+`level` is `ok` (green), `warn` (amber) or `alert` (red); any other value or none is uncoloured. `until` (epoch seconds) is optional, and a badge past it is not shown, so a writer that stops cannot leave a warning up. The text is cut at 40 characters and a control character in it shows as `?`; at most 6 badges show, in the order the files are listed. A missing file, or one that does not parse, shows nothing. The status line gives a badge no meaning of its own: the program that writes the file decides what it says and when it goes. Give each writer its own file, so no two programs rewrite one file. In one-line mode badges are dropped with `db:locked`, after the tags.
+
 ## One-line mode
 
 ```
@@ -202,6 +210,7 @@ Settings come from `~/.config/claude-statusline-rust/config.json`, then environm
 | `fuel_labels` | `CSR_FUEL_LABELS` | none | Extra string fields for the fuel file: a JSON object in the config file, `key=value,key=value` in the variable. |
 | `git_ttl` | `CSR_GIT_TTL` | `3` | Seconds a git reading is reused for; 0 or less reads the repository on every render. See Git line. |
 | `behind_red` | `CSR_BEHIND_RED` | `50` | A behind count at or past this is red; under it, amber. |
+| `badges` | `CSR_BADGES` | none | Badge files to show at the start of the misc line: a JSON list of paths, or one comma-separated string. See Misc line. |
 | `identity` | `CSR_IDENTITY` | `true` | The sandbox identity at the start of the project line, when `SANDBOX_NAME` is set: `owner--claude--app` shows `claude·app` in bold, orange for `claude` and purple for `gpt`. A leading `claude-code-` is dropped from the last field. A name with fewer than three `--` fields is shown whole. It is never dropped in one-line mode. |
 
 ## Metrics database

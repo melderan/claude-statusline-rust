@@ -13,6 +13,8 @@ All notable changes to this project are recorded here. The format follows [Keep 
 
 - Misc line: `meeting hold since 06:00Z` (amber) while claude-code-tts holds every voice for a call, read from the `meeting` key of `~/.claude-tts/playback.json` (9.82.0 and later). Hidden with the voice segment.
 
+- Badges: `badges` / `CSR_BADGES` lists files another program writes, each one badge `{"text", "level", "until"}` or a list of them, and the misc line starts with them, coloured by level (`ok`, `warn`, `alert`). A badge past `until` is hidden; text is cut at 40 characters with control characters shown as `?`; at most 6 show. One-line mode drops them with `db:locked`.
+
 ### Changed
 
 - A behind count is amber under `behind_red` commits; it was always red.

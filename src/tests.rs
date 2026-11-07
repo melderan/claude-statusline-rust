@@ -1918,6 +1918,44 @@ fn misc_row_carries_the_meeting_hold_after_the_voice() {
     );
 }
 
+#[test]
+fn badges_lead_the_misc_row_and_outlast_the_tags() {
+    let env = Env {
+        badges: vec![
+            Badge {
+                text: "transcripts 83%".into(),
+                level: Level::Warn,
+            },
+            Badge {
+                text: "gpg: cold".into(),
+                level: Level::Warn,
+            },
+        ],
+        db_locked: true,
+        ..fixture_env()
+    };
+    let lines = fixture_lines(&plain(), &env);
+    assert_eq!(
+        lines.misc.text(),
+        "transcripts 83% | gpg: cold | db:locked | effort:high | [NORMAL] | {reviewer}"
+    );
+    let ranks: Vec<u8> = lines.misc.pieces.iter().map(|p| p.rank).collect();
+    assert_eq!(ranks, vec![rank::BADGES, rank::DB_LOCKED, rank::MISC]);
+    // In one-line mode the tags go first; the badges stay with db:locked.
+    let cfg = one_line_cfg();
+    let lines = fixture_lines(&cfg, &env);
+    let full = assemble(&lines, &cfg, 1000);
+    let first_without_tags = (1..visible_len(&full))
+        .rev()
+        .map(|w| assemble(&lines, &cfg, w))
+        .find(|s| !s.contains("{reviewer}"))
+        .unwrap();
+    assert!(
+        first_without_tags.contains("transcripts 83% | gpg: cold | db:locked"),
+        "{first_without_tags}"
+    );
+}
+
 // ── lines: one-line mode and the row layout ──
 
 #[test]
@@ -1985,6 +2023,7 @@ fn fixture_env() -> Env {
         git: None,
         voice: None,
         meeting: None,
+        badges: Vec::new(),
         activity: None,
         identity: None,
         db_locked: false,

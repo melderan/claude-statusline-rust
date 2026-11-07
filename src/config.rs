@@ -97,6 +97,11 @@ pub(crate) struct Config {
     /// amber. Unset: BEHIND_RED_DEFAULT. `CSR_BEHIND_RED` overrides.
     #[serde(default)]
     pub(crate) behind_red: Option<i64>,
+    /// Files of badges to show first on the misc line (see `badges.rs`): a
+    /// list of paths, or one comma-separated string. `CSR_BADGES` (comma-
+    /// separated) overrides; paths resolve like `metrics_db`.
+    #[serde(default, deserialize_with = "badges_de")]
+    pub(crate) badges: Vec<String>,
 }
 
 /// Behind counts from here up are red: a branch this far from the remote is
@@ -164,6 +169,7 @@ impl Default for Config {
             identity: true,
             git_ttl: None,
             behind_red: None,
+            badges: Vec::new(),
         }
     }
 }
@@ -231,6 +237,9 @@ impl Config {
             && let Ok(n) = v.trim().parse::<i64>()
         {
             cfg.behind_red = Some(n);
+        }
+        if let Ok(v) = std::env::var("CSR_BADGES") {
+            cfg.badges = split_paths(&v);
         }
         cfg.apply_metrics_env(std::env::var("CSR_METRICS_DB").ok());
         cfg.residue = serde_json::Value::from(residue_turns(&cfg.residue) as i64);

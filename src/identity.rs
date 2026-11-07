@@ -204,6 +204,7 @@ mod identity_tests {
             git: None,
             voice: None,
             meeting: None,
+            badges: Vec::new(),
             activity: None,
             identity: None,
             db_locked: false,

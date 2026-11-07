@@ -4,6 +4,7 @@ use std::fmt::Write as _;
 use std::io::Read;
 
 mod activity;
+mod badges;
 mod busy;
 mod config;
 mod extras;
@@ -22,6 +23,7 @@ mod tests;
 mod voice;
 
 use activity::*;
+use badges::*;
 use busy::*;
 use config::*;
 use extras::*;
@@ -211,6 +213,7 @@ fn main() {
         git,
         voice,
         meeting,
+        badges: read_badges(&cfg.badges, &home, now),
         activity,
         identity,
         db_locked,
