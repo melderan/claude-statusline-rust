@@ -53,10 +53,10 @@ impl GitSnap {
 }
 
 /// Seconds a git reading is reused for when `git_ttl` is not set. Claude
-/// Code renders the status line many times a second while a reply streams,
-/// and on a checkout on a virtual-filesystem mount the status walk is most
-/// of each render's CPU (17 ms of 18 ms, measured 2026-11-07), while the
-/// answer it gives almost never changes inside a few seconds.
+/// Code renders the status line many times a second while a reply streams.
+/// On a 45-file checkout on a virtiofs mount the read costs about 3 ms of
+/// CPU a render, against 1 ms for a render with the reading cached (measured
+/// 2026-11-07), and its answer almost never changes inside a few seconds.
 pub(crate) const GIT_TTL_DEFAULT: i64 = 3;
 
 /// The git reading for `path`, reused from the cache file under `home` when
@@ -79,9 +79,7 @@ pub(crate) fn git_info_cached(path: &str, home: &str, ttl: i64, now: i64) -> Opt
 /// `~/.cache/claude-statusline-rust/git-<fnv1a of path>.json`: local disk,
 /// one small file per directory the status line has been shown in.
 pub(crate) fn git_cache_path(home: &str, path: &str) -> std::path::PathBuf {
-    std::path::Path::new(home)
-        .join(".cache/claude-statusline-rust")
-        .join(format!("git-{:016x}.json", fnv1a(path)))
+    cache_dir(home).join(format!("git-{:016x}.json", fnv1a(path)))
 }
 
 /// The cached reading for `path` if it is from the last `ttl` seconds. A
@@ -98,9 +96,21 @@ pub(crate) fn read_git_cache(
     (snap.dir == path && (0..ttl).contains(&age)).then_some(snap)
 }
 
-/// Writes through a temporary file and a rename, so a reader never sees half
-/// a file when two sessions share a directory.
 pub(crate) fn write_git_cache(file: &std::path::Path, snap: &GitSnap) -> std::io::Result<()> {
+    write_cache_file(
+        file,
+        &serde_json::to_vec(snap).map_err(std::io::Error::other)?,
+    )
+}
+
+/// The directory every cache file of this program lives in, on local disk.
+pub(crate) fn cache_dir(home: &str) -> std::path::PathBuf {
+    std::path::Path::new(home).join(".cache/claude-statusline-rust")
+}
+
+/// Writes a cache file through a temporary file and a rename, so a reader
+/// never sees half a file when two sessions share a directory.
+pub(crate) fn write_cache_file(file: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     let dir = file
         .parent()
         .ok_or_else(|| std::io::Error::other("cache file has no directory"))?;
@@ -110,10 +120,7 @@ pub(crate) fn write_git_cache(file: &std::path::Path, snap: &GitSnap) -> std::io
         .and_then(|n| n.to_str())
         .ok_or_else(|| std::io::Error::other("cache file has no name"))?;
     let tmp = file.with_file_name(format!(".{name}.{}.tmp", std::process::id()));
-    std::fs::write(
-        &tmp,
-        serde_json::to_vec(snap).map_err(std::io::Error::other)?,
-    )?;
+    std::fs::write(&tmp, bytes)?;
     if let Err(e) = std::fs::rename(&tmp, file) {
         let _ = std::fs::remove_file(&tmp);
         return Err(e);

@@ -94,14 +94,15 @@ fn main() {
 
     let (project_dir, current_dir) = dirs(&data);
 
+    let now = now_epoch();
+    let home = home_dir().unwrap_or_default();
     // Memory sizes (only if project_dir known).
     let memory = if project_dir.is_empty() {
         (0, 0)
     } else {
-        memory_bytes(project_dir)
+        memory_bytes_cached(project_dir, &home, cfg.memory_ttl(), now)
     };
     // Always-on characters: CLAUDE.md chain, imports and the memory index.
-    let home = home_dir().unwrap_or_default();
     let on = always_on(project_dir, &home);
 
     let num = ctx_numbers(&data);
@@ -156,7 +157,6 @@ fn main() {
         )
         .unwrap_or_default();
 
-    let now = now_epoch();
     let git_dir = if !current_dir.is_empty() {
         current_dir
     } else {

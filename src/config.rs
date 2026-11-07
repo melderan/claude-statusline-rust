@@ -97,6 +97,11 @@ pub(crate) struct Config {
     /// amber. Unset: BEHIND_RED_DEFAULT. `CSR_BEHIND_RED` overrides.
     #[serde(default)]
     pub(crate) behind_red: Option<i64>,
+    /// Seconds the `mem:` sizes are reused for (see `memory_bytes_cached`).
+    /// Unset: MEMORY_TTL_DEFAULT. 0 or less walks on every render.
+    /// `CSR_MEMORY_TTL` overrides.
+    #[serde(default)]
+    pub(crate) memory_ttl: Option<i64>,
     /// Files of badges to show first on the misc line (see `badges.rs`): a
     /// list of paths, or one comma-separated string. `CSR_BADGES` (comma-
     /// separated) overrides; paths resolve like `metrics_db`.
@@ -169,6 +174,7 @@ impl Default for Config {
             identity: true,
             git_ttl: None,
             behind_red: None,
+            memory_ttl: None,
             badges: Vec::new(),
         }
     }
@@ -238,6 +244,11 @@ impl Config {
         {
             cfg.behind_red = Some(n);
         }
+        if let Ok(v) = std::env::var("CSR_MEMORY_TTL")
+            && let Ok(n) = v.trim().parse::<i64>()
+        {
+            cfg.memory_ttl = Some(n);
+        }
         if let Ok(v) = std::env::var("CSR_BADGES") {
             cfg.badges = split_paths(&v);
         }
@@ -256,6 +267,10 @@ impl Config {
 
     pub(crate) fn git_ttl(&self) -> i64 {
         self.git_ttl.unwrap_or(GIT_TTL_DEFAULT)
+    }
+
+    pub(crate) fn memory_ttl(&self) -> i64 {
+        self.memory_ttl.unwrap_or(MEMORY_TTL_DEFAULT)
     }
 
     pub(crate) fn behind_red(&self) -> i64 {

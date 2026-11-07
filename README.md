@@ -97,7 +97,7 @@ Inside a sandbox (`SANDBOX_NAME` set), the line starts with the sandbox identity
 - `dur:1h12m`: `cost.total_duration_ms`, the wall-clock time the session has run.
 - `+288 -47`: `cost.total_lines_added` and `cost.total_lines_removed`, the lines of code added and removed this session; the plus is green and the minus red. Hidden when neither count is present or both are zero, so a fresh session shows nothing. A count missing beside a present one reads as zero.
 - `api:11%`: `cost.total_api_duration_ms` as a share of `cost.total_duration_ms`, rounded: how much of the session was spent waiting on the model. Hidden unless both are present and the wall-clock time is above zero. It can pass 100% when calls overlap.
-- `mem:2KB+9KB`: bytes on disk under `~/.claude/projects/<project path with / replaced by ->/memory`. The first number is the top-level `MEMORY.md`, which Claude Code loads at session start. The second is every other `.md` file below it, which Claude Code reaches only by search. Units are bytes so they cannot be mistaken for tokens.
+- `mem:2KB+9KB`: bytes on disk under `~/.claude/projects/<project path with / replaced by ->/memory`. The first number is the top-level `MEMORY.md`, which Claude Code loads at session start. The second is every other `.md` file below it, which Claude Code reaches only by search. Units are bytes so they cannot be mistaken for tokens. The sizes are reused for `memory_ttl` seconds (30 by default) from a small file under `~/.cache/claude-statusline-rust/`: the walk visits every file below the directory, and when that directory is a link to a large shared tree on a virtiofs mount (1,694 files, measured 2026-11-07) it was about 11 ms of a 13.5 ms render. `memory_ttl: 0` walks every time.
 - `on:4.8kch`: characters (`ch`, not tokens) in the text Claude Code loads into every turn: `~/.claude/CLAUDE.md`, each `CLAUDE.md`, `.claude/CLAUDE.md` and `CLAUDE.local.md` from the project directory up to the filesystem root, their `@path` imports (five levels deep at most), and that `MEMORY.md`. Files over 4 MiB and non-regular files are skipped. Roughly four characters make a token in English text.
 
 ### ctx line
@@ -138,7 +138,7 @@ git: main (3m) * ahead:1 | PR#123 approved
 
 If the directory is not a repository but the payload names a linked worktree (`workspace.git_worktree`), the line shows that name alone.
 
-A reading is reused for `git_ttl` seconds (3 by default) from a small file under `~/.cache/claude-statusline-rust/`, one per directory, because Claude Code renders the line many times a second while a reply streams and reading a repository is most of a render's cost (on a checkout on a virtiofs mount, 16 of 17 ms of CPU, measured 2026-11-07). The age is still worked out from the commit time at each render. A commit or a checkout shows within `git_ttl` seconds; `git_ttl: 0` reads the repository every time.
+A reading is reused for `git_ttl` seconds (3 by default) from a small file under `~/.cache/claude-statusline-rust/`, one per directory, because Claude Code renders the line many times a second while a reply streams (on a 45-file checkout on a virtiofs mount the read is about 3 ms of CPU a render, measured 2026-11-07). The age is still worked out from the commit time at each render. A commit or a checkout shows within `git_ttl` seconds; `git_ttl: 0` reads the repository every time.
 
 ### Activity line
 
@@ -209,6 +209,7 @@ Settings come from `~/.config/claude-statusline-rust/config.json`, then environm
 | `fuel_file` | `CSR_FUEL_FILE` | unset | Path of a fuel file; see Fuel file. |
 | `fuel_labels` | `CSR_FUEL_LABELS` | none | Extra string fields for the fuel file: a JSON object in the config file, `key=value,key=value` in the variable. |
 | `git_ttl` | `CSR_GIT_TTL` | `3` | Seconds a git reading is reused for; 0 or less reads the repository on every render. See Git line. |
+| `memory_ttl` | `CSR_MEMORY_TTL` | `30` | Seconds the `mem:` sizes are reused for; 0 or less walks the memory directory on every render. |
 | `behind_red` | `CSR_BEHIND_RED` | `50` | A behind count at or past this is red; under it, amber. |
 | `badges` | `CSR_BADGES` | none | Badge files to show at the start of the misc line: a JSON list of paths, or one comma-separated string. See Misc line. |
 | `identity` | `CSR_IDENTITY` | `true` | The sandbox identity at the start of the project line, when `SANDBOX_NAME` is set: `owner--claude--app` shows `claude·app` in bold, orange for `claude` and purple for `gpt`. A leading `claude-code-` is dropped from the last field. A name with fewer than three `--` fields is shown whole. It is never dropped in one-line mode. |

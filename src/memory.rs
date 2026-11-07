@@ -1,3 +1,5 @@
+use crate::*;
+
 // ─────────────────────────────────────────────────────────────────────
 // Directory + memory
 // ─────────────────────────────────────────────────────────────────────
@@ -55,6 +57,56 @@ pub(crate) fn memory_bytes(project_dir: &str) -> (u64, u64) {
     let slug = path_to_memory_slug(project_dir);
     let dir = std::path::PathBuf::from(format!("{}/.claude/projects/{}/memory", home, slug));
     memory_bytes_in(&dir)
+}
+
+/// Seconds the memory sizes are reused for when `memory_ttl` is not set.
+/// The walk visits every file under the memory directory; when that is a
+/// link to a large shared tree on a virtiofs mount (1,694 files, measured
+/// 2026-11-07) it costs about 11 ms of CPU a render, most of the render. The
+/// sizes change when a memory is written, a few times an hour at most.
+pub(crate) const MEMORY_TTL_DEFAULT: i64 = 30;
+
+#[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
+pub(crate) struct MemSnap {
+    /// The project directory the sizes are for; another one is not used.
+    pub(crate) dir: String,
+    /// Epoch seconds when the walk ran.
+    pub(crate) at: i64,
+    pub(crate) index: u64,
+    pub(crate) other: u64,
+}
+
+pub(crate) fn memory_cache_path(home: &str, project_dir: &str) -> std::path::PathBuf {
+    cache_dir(home).join(format!("mem-{:016x}.json", fnv1a(project_dir)))
+}
+
+/// `memory_bytes`, reused from a cache file under `home` for `ttl` seconds.
+/// A `ttl` of 0 or less, or an empty `home`, walks every time; any trouble
+/// with the cache file means a fresh walk.
+pub(crate) fn memory_bytes_cached(project_dir: &str, home: &str, ttl: i64, now: i64) -> (u64, u64) {
+    if ttl <= 0 || home.is_empty() {
+        return memory_bytes(project_dir);
+    }
+    let file = memory_cache_path(home, project_dir);
+    if let Some(snap) = std::fs::read(&file)
+        .ok()
+        .and_then(|b| serde_json::from_slice::<MemSnap>(&b).ok())
+        && snap.dir == project_dir
+        && (0..ttl).contains(&(now - snap.at))
+    {
+        return (snap.index, snap.other);
+    }
+    let (index, other) = memory_bytes(project_dir);
+    let snap = MemSnap {
+        dir: project_dir.to_string(),
+        at: now,
+        index,
+        other,
+    };
+    if let Ok(bytes) = serde_json::to_vec(&snap) {
+        let _ = write_cache_file(&file, &bytes);
+    }
+    (index, other)
 }
 
 /// Depth limit for the memory walk; no sane memory tree is this deep, and it
@@ -389,3 +441,53 @@ pub(crate) fn strip_code_spans(line: &str) -> String {
 
 #[cfg(test)]
 mod scan_tests;
+
+#[cfg(test)]
+mod memory_cache_tests {
+    use super::*;
+
+    #[test]
+    fn sizes_come_from_the_cache_inside_the_ttl_only() {
+        let home = std::env::temp_dir().join(format!("csr-memcache-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let h = home.to_str().unwrap();
+        // A project no real memory directory exists for, so a walk gives (0, 0).
+        let project = "/nonexistent/csr-memcache-project";
+        let snap = MemSnap {
+            dir: project.into(),
+            at: 1_000,
+            index: 11,
+            other: 22,
+        };
+        write_cache_file(
+            &memory_cache_path(h, project),
+            &serde_json::to_vec(&snap).unwrap(),
+        )
+        .unwrap();
+
+        assert_eq!(memory_bytes_cached(project, h, 30, 1_029), (11, 22));
+        assert_eq!(
+            memory_bytes_cached(project, h, 0, 1_001),
+            (0, 0),
+            "ttl 0 walks"
+        );
+        assert_eq!(
+            memory_bytes_cached("/nonexistent/other", h, 30, 1_001),
+            (0, 0),
+            "another project's file is not used"
+        );
+        assert_eq!(
+            memory_bytes_cached(project, h, 30, 1_030),
+            (0, 0),
+            "at the ttl"
+        );
+        let rewritten: MemSnap =
+            serde_json::from_slice(&std::fs::read(memory_cache_path(h, project)).unwrap()).unwrap();
+        assert_eq!(
+            (rewritten.at, rewritten.index),
+            (1_030, 0),
+            "the new walk is cached"
+        );
+        let _ = std::fs::remove_dir_all(&home);
+    }
+}
